@@ -34,6 +34,7 @@ class EqPreferences(context: Context) {
             bassBoostStrength = prefs.getInt("bass", defaults.bassBoostStrength),
             virtualizerStrength = prefs.getInt("virtualizer", defaults.virtualizerStrength),
             loudnessGainMb = prefs.getInt("loudness", defaults.loudnessGainMb),
+            volumeBoostPercent = prefs.getInt("volume_boost", 0).coerceIn(0, 100),
             compressorEnabled = prefs.getBoolean("compressor", defaults.compressorEnabled),
             limiterEnabled = prefs.getBoolean("limiter", defaults.limiterEnabled)
         )
@@ -47,6 +48,7 @@ class EqPreferences(context: Context) {
             .putInt("bass", settings.bassBoostStrength)
             .putInt("virtualizer", settings.virtualizerStrength)
             .putInt("loudness", settings.loudnessGainMb)
+            .putInt("volume_boost", settings.volumeBoostPercent.coerceIn(0, 100))
             .putBoolean("compressor", settings.compressorEnabled)
             .putBoolean("limiter", settings.limiterEnabled)
             .apply()

@@ -41,12 +41,14 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ import com.pulsemusic.player.ui.theme.PulseBg
 import com.pulsemusic.player.ui.theme.PulseCyan
 import com.pulsemusic.player.ui.theme.PulsePink
 import com.pulsemusic.player.ui.theme.PulseSurface
+import kotlin.math.roundToInt
 
 @Composable
 fun MiniPlayerBar(
@@ -162,6 +165,8 @@ fun NowPlayingDialog(
     repeatMode: Int,
     playbackSpeed: Float,
     eqPresetLabel: String,
+    volumeBoostPercent: Int,
+    systemVolumePercent: Int,
     loadAlbumArt: suspend (AudioTrack) -> Bitmap?,
     onSeek: (Long) -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -170,6 +175,8 @@ fun NowPlayingDialog(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSelectSpeed: (Float) -> Unit,
+    onVolumeBoostChange: (Int) -> Unit,
+    onMaxPhoneAndBoost: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -473,6 +480,92 @@ fun NowPlayingDialog(
                         label = { Text("${spd}x", fontSize = 11.sp) },
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
+                }
+            }
+
+            // Overdrive Volume Booster Bar (Right inside Now Playing!)
+            val totalVolPct = 100 + volumeBoostPercent.coerceIn(0, 100)
+            val boostAccent = if (totalVolPct > 100) PulsePink else PulseCyan
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PulseSurface)
+                    .border(1.dp, boostAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.VolumeUp,
+                            contentDescription = "Volume Boost",
+                            tint = boostAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Volume Booster (Phone: $systemVolumePercent%)",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = boostAccent.copy(alpha = 0.2f)
+                    ) {
+                        Text(
+                            text = "$totalVolPct%",
+                            color = boostAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Slider(
+                    value = volumeBoostPercent.toFloat(),
+                    onValueChange = { onVolumeBoostChange(it.roundToInt()) },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = boostAccent,
+                        activeTrackColor = boostAccent,
+                        inactiveTrackColor = Color(0xFF28354E)
+                    )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0 to "100%", 35 to "135%", 70 to "170%", 100 to "200% MAX").forEach { (pct, label) ->
+                        val sel = volumeBoostPercent == pct
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onMaxPhoneAndBoost(pct) },
+                            color = if (sel) boostAccent else Color(0xFF1E293B),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (sel && boostAccent == PulseCyan) Color.Black else Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

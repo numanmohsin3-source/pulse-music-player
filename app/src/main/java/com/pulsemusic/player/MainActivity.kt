@@ -338,9 +338,12 @@ class MainActivity : ComponentActivity() {
 
                                 MusicTab.EQUALIZER -> EqualizerScreen(
                                     settings = state.eqSettings,
+                                    systemVolumePercent = state.systemVolumePercent,
                                     isPlaying = state.isPlaying,
                                     isProDspActive = state.isProDspActive,
                                     onToggleDsp = { viewModel.toggleDsp(it) },
+                                    onSystemVolumeChange = { viewModel.setSystemVolumePercent(it) },
+                                    onVolumeBoostChange = { viewModel.setVolumeBoost(it) },
                                     onSelectPreset = { viewModel.selectPreset(it) },
                                     onBandChange = { idx, gain -> viewModel.setBandGain(idx, gain) },
                                     onBassChange = { viewModel.setBassBoost(it) },
@@ -365,6 +368,8 @@ class MainActivity : ComponentActivity() {
                                 repeatMode = state.repeatMode,
                                 playbackSpeed = state.playbackSpeed,
                                 eqPresetLabel = state.eqSettings.preset.displayName,
+                                volumeBoostPercent = state.eqSettings.volumeBoostPercent,
+                                systemVolumePercent = state.systemVolumePercent,
                                 loadAlbumArt = { viewModel.loadAlbumArt(it) },
                                 onSeek = { viewModel.seekTo(it) },
                                 onTogglePlayPause = { viewModel.togglePlayPause() },
@@ -373,6 +378,13 @@ class MainActivity : ComponentActivity() {
                                 onToggleShuffle = { viewModel.toggleShuffle() },
                                 onCycleRepeat = { viewModel.cycleRepeatMode() },
                                 onSelectSpeed = { viewModel.setPlaybackSpeed(it) },
+                                onVolumeBoostChange = { viewModel.setVolumeBoost(it) },
+                                onMaxPhoneAndBoost = { pct ->
+                                    if (pct > 0 && state.systemVolumePercent < 100) {
+                                        viewModel.setSystemVolumePercent(100)
+                                    }
+                                    viewModel.setVolumeBoost(pct)
+                                },
                                 onToggleFavorite = { viewModel.toggleFavorite(track.id) },
                                 onAddToPlaylist = { trackToAddPlaylist = track },
                                 onOpenEqualizer = {

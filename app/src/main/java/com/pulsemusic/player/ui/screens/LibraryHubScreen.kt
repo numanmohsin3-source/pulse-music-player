@@ -165,7 +165,7 @@ fun LibraryHubScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Music Library",
+                        text = "MN Music play",
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold

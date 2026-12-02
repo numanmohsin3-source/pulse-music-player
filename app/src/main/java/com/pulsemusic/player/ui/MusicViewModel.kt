@@ -2,9 +2,11 @@ package com.pulsemusic.player.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.content.IntentSender
 import android.database.ContentObserver
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -82,6 +84,7 @@ data class MusicUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
     val eqSettings: EqSettings = EqSettings(),
+    val systemVolumePercent: Int = 100,
     val isProDspActive: Boolean = false
 )
 
@@ -91,6 +94,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val fileManager = AudioFileManager(application)
     private val eqPrefs = EqPreferences(application)
     private val libraryStore = LibraryDataStore(application)
+    private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private val _uiState = MutableStateFlow(
         MusicUiState(
@@ -99,7 +103,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             recentPlayedIds = libraryStore.loadRecentPlayed(),
             playlists = libraryStore.loadPlaylists(),
             securityStatus = SecurityGuard.inspect(application),
-            eqSettings = eqPrefs.load()
+            eqSettings = eqPrefs.load(),
+            systemVolumePercent = readSystemVolumePercent()
         )
     )
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
@@ -196,6 +201,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         positionMs = ctrl.currentPosition.coerceAtLeast(0L),
                         durationMs = dur,
+                        systemVolumePercent = readSystemVolumePercent(),
                         isProDspActive = AudioDspEngine.isUsingProDynamicsEngine
                     )
                 }
@@ -504,13 +510,47 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(playbackSpeed = speed) }
     }
 
+    private fun readSystemVolumePercent(): Int {
+        return runCatching {
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            ((cur * 100f) / max).toInt().coerceIn(0, 100)
+        }.getOrDefault(100)
+    }
+
+    fun refreshSystemVolume() {
+        _uiState.update { it.copy(systemVolumePercent = readSystemVolumePercent()) }
+    }
+
+    fun setSystemVolumePercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        runCatching {
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val targetIndex = ((clamped / 100f) * max).toInt().coerceIn(0, max)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+        }
+        _uiState.update { it.copy(systemVolumePercent = clamped) }
+    }
+
     fun toggleDsp(enabled: Boolean) {
         updateEq { it.copy(enabled = enabled) }
     }
 
     fun selectPreset(preset: EqPreset) {
-        val presetSettings = preset.defaultSettings().copy(enabled = true)
+        val curBoost = _uiState.value.eqSettings.volumeBoostPercent
+        val presetSettings = preset.defaultSettings().copy(
+            enabled = true,
+            volumeBoostPercent = curBoost
+        )
         saveAndApplyEq(presetSettings)
+    }
+
+    fun setVolumeBoost(boostPercent: Int) {
+        val clamped = boostPercent.coerceIn(0, 100)
+        if (clamped > 0 && _uiState.value.systemVolumePercent < 100) {
+            // Optional boost experience: keep user's current phone volume intact unless they use Max Phone Volume
+        }
+        updateEq { it.copy(volumeBoostPercent = clamped) }
     }
 
     fun setBandGain(index: Int, gainDb: Float) {

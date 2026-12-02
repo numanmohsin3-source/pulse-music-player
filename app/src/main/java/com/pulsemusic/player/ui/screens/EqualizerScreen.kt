@@ -6,7 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +20,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -56,9 +64,12 @@ import kotlin.math.sin
 @Composable
 fun EqualizerScreen(
     settings: EqSettings,
+    systemVolumePercent: Int,
     isPlaying: Boolean,
     isProDspActive: Boolean,
     onToggleDsp: (Boolean) -> Unit,
+    onSystemVolumeChange: (Int) -> Unit,
+    onVolumeBoostChange: (Int) -> Unit,
     onSelectPreset: (EqPreset) -> Unit,
     onBandChange: (Int, Float) -> Unit,
     onBassChange: (Int) -> Unit,
@@ -75,6 +86,14 @@ fun EqualizerScreen(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // SUPER TURBO VOLUME BOOSTER CARD (100% -> 200% Above Max System Volume)
+        VolumeBoosterCard(
+            systemVolumePercent = systemVolumePercent,
+            boostPercent = settings.volumeBoostPercent,
+            onSystemVolumeChange = onSystemVolumeChange,
+            onVolumeBoostChange = onVolumeBoostChange
+        )
+
         // Header + Master DSP Switch
         Row(
             modifier = Modifier
@@ -289,6 +308,144 @@ fun EqualizerScreen(
         }
 
         Spacer(modifier = Modifier.height(68.dp))
+    }
+}
+
+@Composable
+fun VolumeBoosterCard(
+    systemVolumePercent: Int,
+    boostPercent: Int,
+    onSystemVolumeChange: (Int) -> Unit,
+    onVolumeBoostChange: (Int) -> Unit
+) {
+    val totalPercent = 100 + boostPercent.coerceIn(0, 100)
+    val isBoosted = boostPercent > 0
+    val accent = when {
+        totalPercent >= 175 -> PulsePink
+        totalPercent > 100 -> Color(0xFFF59E0B)
+        else -> PulseCyan
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF17132B), Color(0xFF10192D))
+                )
+            )
+            .border(1.5.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VolumeUp,
+                    contentDescription = "Volume Booster",
+                    tint = accent,
+                    modifier = Modifier.size(26.dp)
+                )
+                Column {
+                    Text(
+                        text = "MN Volume Booster Pro",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isBoosted) "Loudness Overdrive Active (+${String.format(Locale.US, "%.1f", (boostPercent / 100f) * 20f)} dB)" else "Push volume above 100% max limit",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = accent.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, accent)
+            ) {
+                Text(
+                    text = "$totalPercent%",
+                    color = accent,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        // Extra Overdrive Volume Booster Slider (100% -> 200%)
+        DspSliderRow(
+            label = "Extra Boost Level (Above Max)",
+            valueText = if (boostPercent == 0) "100% (Normal)" else "$totalPercent% BOOST",
+            value = boostPercent.toFloat(),
+            range = 0f..100f,
+            enabled = true,
+            accentColor = accent,
+            onValueChange = { onVolumeBoostChange(it.roundToInt()) }
+        )
+
+        // System Phone Media Volume Slider (0% -> 100%)
+        DspSliderRow(
+            label = "Device Media Volume",
+            valueText = "$systemVolumePercent%",
+            value = systemVolumePercent.toFloat(),
+            range = 0f..100f,
+            enabled = true,
+            accentColor = PulseCyan,
+            onValueChange = { onSystemVolumeChange(it.roundToInt()) }
+        )
+
+        // Quick 1-Tap Turbo Presets
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                0 to "100%",
+                25 to "125%",
+                50 to "150%",
+                75 to "175%",
+                100 to "200% MAX"
+            ).forEach { (presetPct, label) ->
+                val isSelected = boostPercent == presetPct
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (presetPct > 0 && systemVolumePercent < 100) {
+                                onSystemVolumeChange(100)
+                            }
+                            onVolumeBoostChange(presetPct)
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) accent else PulseSurfaceAlt
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected && accent == PulseCyan) Color.Black else Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

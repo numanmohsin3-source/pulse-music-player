@@ -2,6 +2,7 @@ package com.pulsemusic.player
 
 import com.pulsemusic.player.data.AudioTrack
 import com.pulsemusic.player.dsp.EqPreset
+import com.pulsemusic.player.dsp.EqSettings
 import com.pulsemusic.player.security.SecurityGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EqAndTrackTest {
+
+    @Test
+    fun volumeBoosterScalesUpTo200Percent() {
+        assertEquals(100, EqSettings(volumeBoostPercent = 0).effectiveVolumePercent)
+        assertEquals(150, EqSettings(volumeBoostPercent = 50).effectiveVolumePercent)
+        assertEquals(200, EqSettings(volumeBoostPercent = 100).effectiveVolumePercent)
+        assertEquals(200, EqSettings(volumeBoostPercent = 999).effectiveVolumePercent)
+    }
 
     @Test
     fun tiktokPresetHas10BandsAndMasteringEnabled() {

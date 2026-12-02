@@ -93,9 +93,13 @@ data class EqSettings(
     val bassBoostStrength: Int = 650,
     val virtualizerStrength: Int = 400,
     val loudnessGainMb: Int = 650,
+    val volumeBoostPercent: Int = 0, // 0 = 100% normal volume, 100 = 200% Max Overdrive Boost
     val compressorEnabled: Boolean = true,
     val limiterEnabled: Boolean = true
 ) {
+    val effectiveVolumePercent: Int
+        get() = 100 + volumeBoostPercent.coerceIn(0, 100)
+
     companion object {
         val BAND_LABELS = listOf("31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K")
         val BAND_FREQUENCIES_HZ = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
