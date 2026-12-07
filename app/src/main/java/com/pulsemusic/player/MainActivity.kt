@@ -159,9 +159,18 @@ class MainActivity : ComponentActivity() {
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, hasAudioPerm) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME && hasAudioPerm) {
-                        viewModel.scanLibrary()
-                        viewModel.rescanStorage(onlyRecent = false)
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> {
+                            viewModel.setUiForeground(true)
+                            if (hasAudioPerm) {
+                                viewModel.scanLibrary()
+                                viewModel.rescanStorage(onlyRecent = false)
+                            }
+                        }
+                        Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                            viewModel.setUiForeground(false)
+                        }
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)

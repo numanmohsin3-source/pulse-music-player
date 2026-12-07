@@ -101,10 +101,9 @@ jobs:
           files: |
             MN-Music-play.apk
             MN-Music-play-debug.apk
-          title: "MN Music play v1.5.0 🔊🎵"
+          title: "MN Music play ${{ github.ref_name }} 🔊🎵"
           body: |
-            ## 🎵 MN Music play Android APK (v1.5.0)
-            - 🔊 **Fixed Volume Booster Crackling (Zero Distortion 125%–200%):** Replaced double gain stacking with calibrated Multi-Band Compressor + Strict Brickwall `-1.2 dB` Peak Limiter so loud playback stays crystal clear!
-            - ⬇️ **Dropdown Controls in Equalizer & Volume Booster:** Select Boost levels and EQ Sound Profiles via dropdown menus, plus collapse/expand dropdown arrows!
-            - 🔄 **Instant Auto-Refresh on Open:** Renamed songs, updated tags, added/deleted files reflect immediately every time MN Music play opens!
-            - 🏷️ **MN Music play Vector Icon & Secure Build:** Clean vector graphics, zero internet permissions!
+            ## 🎵 MN Music play Android APK (${{ github.ref_name }})
+            - 🔋 **0% Idle / Screen-Off Battery Drain:** Halts UI progress polling in background (`ON_STOP`) and pauses GPU spectrum/vinyl animations whenever music is paused!
+            - 🔊 **Zero-Distortion Volume Booster (100%–200%):** Clean calibrated 3-Band MBC + `-1.2 dB` Brickwall Peak Limiter!
+            - ⬇️ **Equalizer & Booster Dropdowns + Auto-Refresh:** External renamed songs sync on open!

@@ -678,16 +678,20 @@ private fun SpectrumVisualizerCard(
     bandsDb: List<Float>,
     isActive: Boolean
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "spectrum")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
+    val phase = if (isActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "spectrum")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28318f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        ).value
+    } else {
+        0f
+    }
 
     Row(
         modifier = Modifier

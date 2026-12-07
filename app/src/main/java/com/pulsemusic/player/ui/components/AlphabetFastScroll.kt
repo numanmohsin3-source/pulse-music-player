@@ -327,16 +327,20 @@ fun AnimatedEqualizerWave(
     isPlaying: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "eq_bars")
-    val animPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
+    val animPhase = if (isPlaying) {
+        val infiniteTransition = rememberInfiniteTransition(label = "eq_bars")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        ).value
+    } else {
+        0f
+    }
 
     val barCount = 18
     Row(
@@ -382,16 +386,20 @@ fun MiniEqualizerIndicator(
     tint: Color = PulsePink,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "mini_eq")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "mini_phase"
-    )
+    val phase = if (isPlaying) {
+        val infiniteTransition = rememberInfiniteTransition(label = "mini_eq")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mini_phase"
+        ).value
+    } else {
+        0f
+    }
 
     Row(
         modifier = modifier.size(width = 18.dp, height = 14.dp),

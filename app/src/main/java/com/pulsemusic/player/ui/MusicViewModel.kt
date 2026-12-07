@@ -117,6 +117,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var trackLookup: Map<Long, AudioTrack> = emptyMap()
     private var lastRecordedPlayId: Long = -1L
     private var pendingRetryAction: (suspend () -> FileOpResult)? = null
+    private var isUiInForeground: Boolean = true
 
     init {
         connectController()
@@ -191,11 +192,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (ctrl.isPlaying) startProgressPolling()
     }
 
+    fun setUiForeground(foreground: Boolean) {
+        isUiInForeground = foreground
+        if (foreground && controller?.isPlaying == true) {
+            startProgressPolling()
+        } else {
+            progressJob?.cancel()
+            progressJob = null
+        }
+    }
+
     private fun startProgressPolling() {
         progressJob?.cancel()
+        if (!isUiInForeground) return
         progressJob = viewModelScope.launch {
-            while (true) {
+            while (isUiInForeground) {
                 val ctrl = controller ?: break
+                if (!ctrl.isPlaying) break
                 val dur = ctrl.duration.takeIf { it > 0 } ?: _uiState.value.durationMs
                 _uiState.update {
                     it.copy(
@@ -205,7 +218,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         isProDspActive = AudioDspEngine.isUsingProDynamicsEngine
                     )
                 }
-                delay(300L)
+                delay(500L)
             }
         }
     }
