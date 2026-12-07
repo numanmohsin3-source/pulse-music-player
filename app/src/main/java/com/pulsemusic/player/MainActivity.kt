@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(hasAudioPerm) {
                 if (hasAudioPerm) {
                     viewModel.scanLibrary()
+                    viewModel.rescanStorage(onlyRecent = false)
                 }
             }
 

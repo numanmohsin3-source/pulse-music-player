@@ -167,10 +167,59 @@ class LibraryDataStore(context: Context) {
         prefs.edit().putString(KEY_PLAYLISTS, arr.toString()).apply()
     }
 
+    fun loadEditedTitles(): Map<Long, Pair<String, String>> {
+        val raw = prefs.getString(KEY_EDITED_TITLES, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val map = mutableMapOf<Long, Pair<String, String>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                k.toLongOrNull()?.let { id ->
+                    val entry = obj.optJSONObject(k)
+                    if (entry != null) {
+                        val t = entry.optString("title", "")
+                        val fb = entry.optString("fileBase", "")
+                        if (t.isNotBlank()) map[id] = t to fb
+                    }
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveEditedTitle(trackId: Long, newTitle: String, fileBaseAtEdit: String) {
+        val current = loadEditedTitles().toMutableMap()
+        current[trackId] = newTitle to fileBaseAtEdit
+        val obj = JSONObject()
+        current.forEach { (id, pair) ->
+            obj.put(id.toString(), JSONObject().apply {
+                put("title", pair.first)
+                put("fileBase", pair.second)
+            })
+        }
+        prefs.edit().putString(KEY_EDITED_TITLES, obj.toString()).apply()
+    }
+
+    fun clearEditedTitle(trackId: Long) {
+        val current = loadEditedTitles().toMutableMap()
+        if (current.remove(trackId) != null) {
+            val obj = JSONObject()
+            current.forEach { (id, pair) ->
+                obj.put(id.toString(), JSONObject().apply {
+                    put("title", pair.first)
+                    put("fileBase", pair.second)
+                })
+            }
+            prefs.edit().putString(KEY_EDITED_TITLES, obj.toString()).apply()
+        }
+    }
+
     companion object {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_PLAY_COUNTS = "play_counts"
         private const val KEY_RECENT_PLAYED = "recent_played"
         private const val KEY_PLAYLISTS = "playlists"
+        private const val KEY_EDITED_TITLES = "edited_titles"
     }
 }

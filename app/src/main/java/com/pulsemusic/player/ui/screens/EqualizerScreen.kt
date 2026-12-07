@@ -1,5 +1,6 @@
 package com.pulsemusic.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,10 +27,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -38,6 +45,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -175,54 +185,123 @@ fun EqualizerScreen(
             }
         }
 
-        // 10-Band Vertical Graphic Equalizer
+        // 10-Band Vertical Graphic Equalizer (Collapsible with Preset Dropdown!)
+        var eqExpanded by remember { mutableStateOf(true) }
+        var showEqPresetDropdown by remember { mutableStateOf(false) }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(PulseSurface)
-                .padding(horizontal = 10.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("10-Band Equalizer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("+12dB / -12dB", color = Color(0xFF64748B), fontSize = 11.sp)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                EqSettings.BAND_LABELS.forEachIndexed { idx, freqLabel ->
-                    val gain = settings.bandsDb.getOrElse(idx) { 0f }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { eqExpanded = !eqExpanded },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("10-Band Equalizer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (eqExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Toggle Equalizer",
+                        tint = PulseCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Equalizer Preset Dropdown Button
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = PulseSurfaceAlt,
+                        border = BorderStroke(1.dp, PulseCyan.copy(alpha = 0.5f)),
+                        modifier = Modifier.clickable { showEqPresetDropdown = true }
                     ) {
-                        Text(
-                            text = "${if (gain > 0f) "+" else ""}${gain.roundToInt()}",
-                            color = if (gain >= 0f) PulseCyan else PulsePink,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        VerticalEqSlider(
-                            value = gain,
-                            enabled = settings.enabled,
-                            onValueChange = { onBandChange(idx, it) }
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = freqLabel,
-                            color = Color(0xFF94A3B8),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = settings.preset.displayName,
+                                color = PulseCyan,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "EQ Preset Dropdown",
+                                tint = PulseCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showEqPresetDropdown,
+                        onDismissRequest = { showEqPresetDropdown = false },
+                        modifier = Modifier.background(PulseSurfaceAlt)
+                    ) {
+                        EqPreset.entries.forEach { preset ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = preset.displayName,
+                                        color = if (settings.preset == preset) PulseCyan else Color.White,
+                                        fontWeight = if (settings.preset == preset) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    showEqPresetDropdown = false
+                                    onSelectPreset(preset)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = eqExpanded) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        EqSettings.BAND_LABELS.forEachIndexed { idx, freqLabel ->
+                            val gain = settings.bandsDb.getOrElse(idx) { 0f }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "${if (gain > 0f) "+" else ""}${gain.roundToInt()}",
+                                    color = if (gain >= 0f) PulseCyan else PulsePink,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                VerticalEqSlider(
+                                    value = gain,
+                                    enabled = settings.enabled,
+                                    onValueChange = { onBandChange(idx, it) }
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = freqLabel,
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -318,6 +397,9 @@ fun VolumeBoosterCard(
     onSystemVolumeChange: (Int) -> Unit,
     onVolumeBoostChange: (Int) -> Unit
 ) {
+    var boosterExpanded by remember { mutableStateOf(true) }
+    var showBoostDropdown by remember { mutableStateOf(false) }
+
     val totalPercent = 100 + boostPercent.coerceIn(0, 100)
     val isBoosted = boostPercent > 0
     val accent = when {
@@ -345,6 +427,9 @@ fun VolumeBoosterCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { boosterExpanded = !boosterExpanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -362,86 +447,151 @@ fun VolumeBoosterCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (isBoosted) "Loudness Overdrive Active (+${String.format(Locale.US, "%.1f", (boostPercent / 100f) * 20f)} dB)" else "Push volume above 100% max limit",
+                        text = if (isBoosted) "Zero-Clip Booster Active ($totalPercent%)" else "Clean boost up to 200% above max",
                         color = Color(0xFF94A3B8),
                         fontSize = 11.5.sp
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = accent.copy(alpha = 0.2f),
-                border = BorderStroke(1.dp, accent)
+            // Dropdown Selector + Collapse Toggle Button
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = "$totalPercent%",
-                    color = accent,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = accent.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, accent),
+                        modifier = Modifier.clickable { showBoostDropdown = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$totalPercent%",
+                                color = accent,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Select Boost Level",
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showBoostDropdown,
+                        onDismissRequest = { showBoostDropdown = false },
+                        modifier = Modifier.background(PulseSurfaceAlt)
+                    ) {
+                        listOf(
+                            0 to "100% (Normal)",
+                            25 to "125% (Clean Boost)",
+                            50 to "150% (Loud Boost)",
+                            75 to "175% (High Power)",
+                            100 to "200% (MAX Clean Boost)"
+                        ).forEach { (pct, label) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = label,
+                                        color = if (boostPercent == pct) accent else Color.White,
+                                        fontWeight = if (boostPercent == pct) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    showBoostDropdown = false
+                                    if (pct > 0 && systemVolumePercent < 100) {
+                                        onSystemVolumeChange(100)
+                                    }
+                                    onVolumeBoostChange(pct)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = { boosterExpanded = !boosterExpanded },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = if (boosterExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Expand/Collapse Booster",
+                        tint = Color.White
+                    )
+                }
             }
         }
 
-        // Extra Overdrive Volume Booster Slider (100% -> 200%)
-        DspSliderRow(
-            label = "Extra Boost Level (Above Max)",
-            valueText = if (boostPercent == 0) "100% (Normal)" else "$totalPercent% BOOST",
-            value = boostPercent.toFloat(),
-            range = 0f..100f,
-            enabled = true,
-            accentColor = accent,
-            onValueChange = { onVolumeBoostChange(it.roundToInt()) }
-        )
+        AnimatedVisibility(visible = boosterExpanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Extra Overdrive Volume Booster Slider (100% -> 200%)
+                DspSliderRow(
+                    label = "Extra Boost Level (Above Max)",
+                    valueText = if (boostPercent == 0) "100% (Normal)" else "$totalPercent% CLEAN",
+                    value = boostPercent.toFloat(),
+                    range = 0f..100f,
+                    enabled = true,
+                    accentColor = accent,
+                    onValueChange = { onVolumeBoostChange(it.roundToInt()) }
+                )
 
-        // System Phone Media Volume Slider (0% -> 100%)
-        DspSliderRow(
-            label = "Device Media Volume",
-            valueText = "$systemVolumePercent%",
-            value = systemVolumePercent.toFloat(),
-            range = 0f..100f,
-            enabled = true,
-            accentColor = PulseCyan,
-            onValueChange = { onSystemVolumeChange(it.roundToInt()) }
-        )
+                // System Phone Media Volume Slider (0% -> 100%)
+                DspSliderRow(
+                    label = "Device Media Volume",
+                    valueText = "$systemVolumePercent%",
+                    value = systemVolumePercent.toFloat(),
+                    range = 0f..100f,
+                    enabled = true,
+                    accentColor = PulseCyan,
+                    onValueChange = { onSystemVolumeChange(it.roundToInt()) }
+                )
 
-        // Quick 1-Tap Turbo Presets
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                0 to "100%",
-                25 to "125%",
-                50 to "150%",
-                75 to "175%",
-                100 to "200% MAX"
-            ).forEach { (presetPct, label) ->
-                val isSelected = boostPercent == presetPct
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            if (presetPct > 0 && systemVolumePercent < 100) {
-                                onSystemVolumeChange(100)
-                            }
-                            onVolumeBoostChange(presetPct)
-                        },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) accent else PulseSurfaceAlt
+                // Quick 1-Tap Turbo Presets
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected && accent == PulseCyan) Color.Black else Color.White,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    listOf(
+                        0 to "100%",
+                        25 to "125%",
+                        50 to "150%",
+                        75 to "175%",
+                        100 to "200% MAX"
+                    ).forEach { (presetPct, label) ->
+                        val isSelected = boostPercent == presetPct
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (presetPct > 0 && systemVolumePercent < 100) {
+                                        onSystemVolumeChange(100)
+                                    }
+                                    onVolumeBoostChange(presetPct)
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) accent else PulseSurfaceAlt
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected && accent == PulseCyan) Color.Black else Color.White,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }

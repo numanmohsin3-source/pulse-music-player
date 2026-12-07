@@ -214,16 +214,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         registerMediaObserverIfNeeded()
         _uiState.update { it.copy(isScanning = true) }
         viewModelScope.launch {
-            val (tracks, folders) = scanner.scanAllAudio(_uiState.value.includeShortClips)
+            val editedTitles = libraryStore.loadEditedTitles()
+            val (tracks, folders) = scanner.scanAllAudio(_uiState.value.includeShortClips, editedTitles)
             trackLookup = tracks.associateBy { it.id }
             val currentFolderPath = _uiState.value.selectedFolder?.folderPath
             val refreshedSelected = currentFolderPath?.let { p -> folders.firstOrNull { it.folderPath == p } }
+            // Also refresh currentTrack reference so renamed title/artist reflects everywhere
+            val refreshedCurrent = _uiState.value.currentTrack?.let { cur -> trackLookup[cur.id] ?: cur }
             _uiState.update {
                 it.copy(
                     isScanning = false,
                     allTracks = tracks,
                     folders = folders,
-                    selectedFolder = refreshedSelected
+                    selectedFolder = refreshedSelected,
+                    currentTrack = refreshedCurrent
                 )
             }
         }
@@ -258,6 +262,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rescanStorage(onlyRecent: Boolean = false) {
         _uiState.update { it.copy(isScanning = true) }
+        scanner.clearArtCache()
         viewModelScope.launch(Dispatchers.IO) {
             scanner.triggerStorageRescan(onlyRecentHours = if (onlyRecent) 24 else null) {
                 scanLibrary()
@@ -268,13 +273,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     // File management operations (Edit, Rename, Copy, Cut/Move, Delete)
     fun editTrackInfo(track: AudioTrack, title: String, artist: String, album: String) {
         runFileOperation {
-            fileManager.editMetadata(track, title, artist, album)
+            val res = fileManager.editMetadata(track, title, artist, album)
+            if (res is FileOpResult.Success) {
+                val fileBase = java.io.File(track.filePath).nameWithoutExtension.trim()
+                libraryStore.saveEditedTitle(track.id, title.trim(), fileBase)
+            }
+            res
         }
     }
 
     fun renameTrack(track: AudioTrack, newName: String) {
         runFileOperation {
-            fileManager.renameTrack(track, newName)
+            val res = fileManager.renameTrack(track, newName)
+            if (res is FileOpResult.Success) {
+                libraryStore.clearEditedTitle(track.id)
+            }
+            res
         }
     }
 

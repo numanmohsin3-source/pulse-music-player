@@ -10,10 +10,11 @@ import androidx.annotation.RequiresApi
 import kotlin.math.abs
 
 /**
- * High-level Audio DSP + Overdrive Volume Booster engine:
- * - On Android 9+ (API 28+): uses DynamicsProcessing with 10-band EQ, 3-band Multi-Band
- *   Compressor (MBC), zero-clip Master Limiter + LoudnessEnhancer hardware boost above 100% max.
- * - On Android 8.x (or fallback HALs): uses Equalizer + BassBoost + Virtualizer + LoudnessEnhancer.
+ * Clean, Distortion-Free Audio DSP + Overdrive Volume Booster engine:
+ * - On Android 9+ (API 28+): keeps ALL loudness inside DynamicsProcessing's
+ *   Multi-Band Compressor + strict Brickwall Peak Limiter (-1.2 dBFS) and turns OFF
+ *   duplicate LoudnessEnhancer gain stacking so 125%–200% boost is loud with ZERO crackling.
+ * - On Android 8.x (or fallback HALs): safely caps LoudnessEnhancer to avoid harsh clipping.
  */
 object AudioDspEngine {
 
@@ -49,12 +50,12 @@ object AudioDspEngine {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isUsingProDynamicsEngine) {
             applyProDynamics(settings)
+            // Never stack LoudnessEnhancer on top of Pro DynamicsProcessing (prevents crackling at 125%-200%)
+            runCatching { loudnessEnhancer?.setEnabled(false) }
         } else {
             applyLegacyEffects(settings)
+            applyLegacyLoudnessBooster(settings)
         }
-
-        // Hardware LoudnessEnhancer boost stage (pushes volume up to 200% above device max)
-        applyHardwareLoudnessBooster(settings)
 
         // Virtualizer for 3D stereo width
         try {
@@ -92,12 +93,10 @@ object AudioDspEngine {
                 bassBoost = BassBoost(0, sessionId)
             } catch (_: Throwable) {
             }
-        }
-
-        // Attach LoudnessEnhancer across ALL API levels for true >100% Volume Booster support
-        try {
-            loudnessEnhancer = LoudnessEnhancer(sessionId)
-        } catch (_: Throwable) {
+            try {
+                loudnessEnhancer = LoudnessEnhancer(sessionId)
+            } catch (_: Throwable) {
+            }
         }
 
         try {
@@ -106,18 +105,13 @@ object AudioDspEngine {
         }
     }
 
-    private fun applyHardwareLoudnessBooster(settings: EqSettings) {
+    private fun applyLegacyLoudnessBooster(settings: EqSettings) {
         try {
             loudnessEnhancer?.let { le ->
                 val boostPct = settings.volumeBoostPercent.coerceIn(0, 100)
-                val targetGainMb = if (isUsingProDynamicsEngine) {
-                    // DynamicsProcessing already adds up to +18dB with zero-clip limiter;
-                    // LoudnessEnhancer adds extra punch (up to +900 mB = +9dB hardware headroom)
-                    boostPct * 9
-                } else {
-                    val eqGain = if (settings.enabled) settings.loudnessGainMb else 0
-                    (eqGain + boostPct * 18).coerceIn(0, 2400)
-                }
+                val eqGain = if (settings.enabled) (settings.loudnessGainMb * 0.45f).toInt() else 0
+                // Cap safely at 1150 mB (+11.5 dB) to keep legacy speaker audio clean without crackling
+                val targetGainMb = (eqGain + boostPct * 8).coerceIn(0, 1150)
                 val shouldEnable = targetGainMb > 0 && (settings.enabled || boostPct > 0)
                 le.setEnabled(shouldEnable)
                 if (shouldEnable) {
@@ -171,7 +165,9 @@ object AudioDspEngine {
     private fun build10BandEq(settings: EqSettings): DynamicsProcessing.Eq {
         val eq = DynamicsProcessing.Eq(true, settings.enabled, 10)
         val freqs = EqSettings.BAND_FREQUENCIES_HZ
-        val extraSubDb = if (settings.enabled) (settings.bassBoostStrength / 1000f) * 4.0f else 0f
+        // Gentle sub-bass lift; dynamically soften extreme sub-bass when Volume Booster is cranked high to avoid speaker buzz
+        val boostAtten = if (settings.volumeBoostPercent > 50) 0.7f else 1.0f
+        val extraSubDb = if (settings.enabled) (settings.bassBoostStrength / 1000f) * 3.0f * boostAtten else 0f
         for (i in 0 until 10) {
             val band = eq.getBand(i)
             band.isEnabled = settings.enabled
@@ -183,40 +179,43 @@ object AudioDspEngine {
                 else -> 0f
             }
             val rawGain = if (settings.enabled) {
-                settings.bandsDb.getOrElse(i) { 0f } + extraSubDb * bassWeight
+                (settings.bandsDb.getOrElse(i) { 0f } * boostAtten) + extraSubDb * bassWeight
             } else {
                 0f
             }
-            band.gain = rawGain.coerceIn(-15f, 15f)
+            band.gain = rawGain.coerceIn(-12f, 12f)
         }
         return eq
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
     private fun build3BandCompressor(settings: EqSettings): DynamicsProcessing.Mbc {
-        val boostActive = settings.volumeBoostPercent > 0
-        val active = (settings.enabled && settings.compressorEnabled) || boostActive
+        val boostPct = settings.volumeBoostPercent.coerceIn(0, 100)
+        val active = (settings.enabled && settings.compressorEnabled) || boostPct > 0
         val mbc = DynamicsProcessing.Mbc(true, active, 3)
         val cutoffs = floatArrayOf(180f, 2200f, 18000f)
-        val ratios = floatArrayOf(2.6f, 2.1f, 2.3f)
-        val thresholds = floatArrayOf(-20f, -18f, -16f)
-        val baseGains = floatArrayOf(2.2f, 1.8f, 2.0f)
-        val extraMbcGain = (settings.volumeBoostPercent.coerceIn(0, 100) / 100f) * 3.0f
+        // Tighter compression ratio when Volume Boost > 0 keeps loud peaks smooth before the limiter!
+        val boostFactor = boostPct / 100f
+        val ratios = floatArrayOf(3.0f + boostFactor * 1.8f, 2.4f + boostFactor * 1.4f, 2.5f + boostFactor * 1.4f)
+        val thresholds = floatArrayOf(-21f - boostFactor * 4f, -19f - boostFactor * 3f, -18f - boostFactor * 3f)
+        val baseGains = floatArrayOf(1.5f, 1.4f, 1.5f)
+        // Smooth loudness lift inside MBC (+0 to +5.5 dB) where peaks are controlled cleanly
+        val mbcBoostDb = boostFactor * 5.5f
 
         for (i in 0 until 3) {
             val b = mbc.getBand(i)
             b.isEnabled = active
             b.cutoffFrequency = cutoffs[i]
-            b.attackTime = 5f
-            b.releaseTime = 65f
+            b.attackTime = 2f
+            b.releaseTime = 75f
             b.ratio = ratios[i]
             b.threshold = thresholds[i]
-            b.kneeWidth = 6f
+            b.kneeWidth = 8f
             b.noiseGateThreshold = -75f
             b.expanderRatio = 1f
-            b.preGain = 0f
+            b.preGain = boostFactor * 2.5f
             b.postGain = if (active) {
-                (if (settings.enabled) baseGains[i] else 0.5f) + extraMbcGain
+                ((if (settings.enabled) baseGains[i] else 0.5f) + mbcBoostDb).coerceIn(0f, 7.5f)
             } else {
                 0f
             }
@@ -227,26 +226,28 @@ object AudioDspEngine {
     @RequiresApi(Build.VERSION_CODES.P)
     private fun buildMasterLimiter(settings: EqSettings): DynamicsProcessing.Limiter {
         val boostPct = settings.volumeBoostPercent.coerceIn(0, 100)
+        // Always enforce peak limiter whenever Volume Boost is active to stop any clipping/crackling!
         val active = (settings.enabled && settings.limiterEnabled) || boostPct > 0
-        val eqBoostDb = if (settings.enabled) (settings.loudnessGainMb / 100f).coerceIn(0f, 10f) * 0.55f else 0f
-        val volBoostDb = (boostPct / 100f) * 10.0f
-        val totalPostGain = (eqBoostDb + volBoostDb).coerceIn(0f, 15.5f)
+        val eqBoostDb = if (settings.enabled) (settings.loudnessGainMb / 100f).coerceIn(0f, 10f) * 0.25f else 0f
+        val volBoostDb = (boostPct / 100f) * 3.5f
+        val safePostGain = (eqBoostDb + volBoostDb).coerceIn(0f, 5.5f)
         return DynamicsProcessing.Limiter(
             true,
             active,
             0,
-            2f,
-            45f,
+            0.5f,
+            60f,
             10f,
-            -0.3f,
-            if (active) totalPostGain else 0f
+            -1.2f,
+            if (active) safePostGain else 0f
         )
     }
 
     private fun computeInputGainDb(settings: EqSettings): Float {
-        val eqInput = if (settings.enabled) ((settings.loudnessGainMb / 100f) * 0.45f).coerceIn(0f, 5.0f) else 0f
-        val boostInput = (settings.volumeBoostPercent.coerceIn(0, 100) / 100f) * 8.0f
-        return (eqInput + boostInput).coerceIn(0f, 13.0f)
+        // Keep input headroom clean (-1.5dB to +1.5dB max) so peaks don't clip prior to MBC & Limiter
+        val eqInput = if (settings.enabled) ((settings.loudnessGainMb / 100f) * 0.15f).coerceIn(0f, 1.5f) else 0f
+        val boostTrim = if (settings.volumeBoostPercent > 0) -0.8f else 0f
+        return (eqInput + boostTrim).coerceIn(-2.0f, 1.5f)
     }
 
     private fun applyLegacyEffects(settings: EqSettings) {
@@ -261,7 +262,7 @@ object AudioDspEngine {
                     for (b in 0 until numBands) {
                         val centerHz = eq.getCenterFreq(b.toShort()) / 1000f
                         val nearestDb = findNearest10BandGainDb(centerHz, settings.bandsDb)
-                        val levelMb = (nearestDb * 100f).toInt().coerceIn(minMb, maxMb).toShort()
+                        val levelMb = (nearestDb * 80f).toInt().coerceIn(minMb, maxMb).toShort()
                         eq.setBandLevel(b.toShort(), levelMb)
                     }
                 }
@@ -273,7 +274,7 @@ object AudioDspEngine {
             bassBoost?.let { bb ->
                 bb.setEnabled(settings.enabled && settings.bassBoostStrength > 0)
                 if (bb.strengthSupported) {
-                    bb.setStrength(settings.bassBoostStrength.coerceIn(0, 1000).toShort())
+                    bb.setStrength(settings.bassBoostStrength.coerceIn(0, 850).toShort())
                 }
             }
         } catch (_: Throwable) {

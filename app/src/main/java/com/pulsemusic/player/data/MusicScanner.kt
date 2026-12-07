@@ -21,7 +21,14 @@ class MusicScanner(private val context: Context) {
 
     private val artCache = LruCache<Long, Bitmap>(64)
 
-    suspend fun scanAllAudio(includeShortClips: Boolean = false): Pair<List<AudioTrack>, List<AudioFolder>> =
+    fun clearArtCache() {
+        artCache.evictAll()
+    }
+
+    suspend fun scanAllAudio(
+        includeShortClips: Boolean = false,
+        editedTitles: Map<Long, Pair<String, String>> = emptyMap()
+    ): Pair<List<AudioTrack>, List<AudioFolder>> =
         withContext(Dispatchers.IO) {
             val tracks = mutableListOf<AudioTrack>()
             val minDuration = if (includeShortClips) 1000L else 5000L
@@ -29,6 +36,7 @@ class MusicScanner(private val context: Context) {
             val projection = buildList {
                 add(MediaStore.Audio.Media._ID)
                 add(MediaStore.Audio.Media.TITLE)
+                add(MediaStore.Audio.Media.DISPLAY_NAME)
                 add(MediaStore.Audio.Media.ARTIST)
                 add(MediaStore.Audio.Media.ALBUM)
                 add(MediaStore.Audio.Media.ALBUM_ID)
@@ -55,6 +63,7 @@ class MusicScanner(private val context: Context) {
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val displayCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
@@ -73,7 +82,27 @@ class MusicScanner(private val context: Context) {
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
-                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Unknown Track"
+                    val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                    val fileObj = if (dataPath.isNotBlank()) File(dataPath) else null
+                    // Skip stale MediaStore entries for files deleted externally in File Manager
+                    if (fileObj != null && fileObj.parentFile?.exists() == true && !fileObj.exists()) {
+                        continue
+                    }
+
+                    val rawTitle = cursor.getString(titleCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
+                    val displayName = if (displayCol >= 0) cursor.getString(displayCol) ?: "" else ""
+                    val fileBase = displayName.substringBeforeLast('.').trim().ifBlank {
+                        fileObj?.nameWithoutExtension?.trim().orEmpty()
+                    }
+                    // Prefer filename when file was renamed on disk, unless in-app Edit Song Info set a custom title for this exact file
+                    val customOverride = editedTitles[id]
+                    val title = when {
+                        customOverride != null && (customOverride.second == fileBase || fileBase.isBlank()) -> customOverride.first
+                        fileBase.isNotBlank() -> fileBase
+                        rawTitle.isNotBlank() -> rawTitle
+                        else -> "Unknown Track"
+                    }
+
                     val rawArtist = cursor.getString(artistCol)
                     val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") "Unknown Artist" else rawArtist
                     val rawAlbum = cursor.getString(albumCol)
@@ -83,11 +112,10 @@ class MusicScanner(private val context: Context) {
                     val size = cursor.getLong(sizeCol)
                     val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
 
-                    val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
                     val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
                     val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) ?: "" else ""
 
-                    val parentFile = if (dataPath.isNotBlank()) File(dataPath).parentFile else null
+                    val parentFile = fileObj?.parentFile
                     val folderPath = parentFile?.absolutePath
                         ?: relPath.trimEnd('/').ifBlank { "Internal Storage" }
                     val folderName = parentFile?.name?.takeIf { it.isNotBlank() }
@@ -185,7 +213,7 @@ class MusicScanner(private val context: Context) {
         for (dir in dirs) {
             runCatching {
                 if (dir.exists() && dir.isDirectory) {
-                    dir.walkTopDown().maxDepth(3).forEach { f ->
+                    dir.walkTopDown().maxDepth(5).forEach { f ->
                         if (f.isFile && f.extension.lowercase() in audioExtensions) {
                             if (cutoffMs == null || f.lastModified() >= cutoffMs) {
                                 filePaths.add(f.absolutePath)

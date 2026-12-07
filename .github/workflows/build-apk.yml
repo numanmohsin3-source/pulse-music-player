@@ -101,10 +101,10 @@ jobs:
           files: |
             MN-Music-play.apk
             MN-Music-play-debug.apk
-          title: "MN Music play v1.4.0 🔊🎵"
+          title: "MN Music play v1.5.0 🔊🎵"
           body: |
-            ## 🎵 MN Music play Android APK (v1.4.0)
-            - 🏷️ **Renamed to MN Music play:** Updated launcher app name, library header, and branding.
-            - 🔊 **200% Overdrive Volume Booster:** Push volume well above 100% system max (up to 200% / +20 dB) via `LoudnessEnhancer` + `DynamicsProcessing` Multi-Band Compressor & Zero-Clip Limiter!
-            - ⚡ **Booster Available Everywhere:** Quick `100% / 135% / 170% / 200% MAX` chips & sliders right inside **Now Playing** and **Equalizer** tabs, plus System Device Volume control!
-            - 🔒 **100% Kid/Privacy Safe & Offline:** Zero internet permissions, no ads, no tracking!
+            ## 🎵 MN Music play Android APK (v1.5.0)
+            - 🔊 **Fixed Volume Booster Crackling (Zero Distortion 125%–200%):** Replaced double gain stacking with calibrated Multi-Band Compressor + Strict Brickwall `-1.2 dB` Peak Limiter so loud playback stays crystal clear!
+            - ⬇️ **Dropdown Controls in Equalizer & Volume Booster:** Select Boost levels and EQ Sound Profiles via dropdown menus, plus collapse/expand dropdown arrows!
+            - 🔄 **Instant Auto-Refresh on Open:** Renamed songs, updated tags, added/deleted files reflect immediately every time MN Music play opens!
+            - 🏷️ **MN Music play Vector Icon & Secure Build:** Clean vector graphics, zero internet permissions!
