@@ -59,6 +59,9 @@ import com.pulsemusic.player.ui.components.EditTrackDialog
 import com.pulsemusic.player.ui.components.FolderPickerDialog
 import com.pulsemusic.player.ui.components.MiniPlayerBar
 import com.pulsemusic.player.ui.components.NowPlayingDialog
+import com.pulsemusic.player.ui.components.PulseTopBar
+import com.pulsemusic.player.ui.components.ResumeLastPlayedBar
+import com.pulsemusic.player.ui.components.ThemePickerDialog
 import com.pulsemusic.player.ui.components.RenameTrackDialog
 import com.pulsemusic.player.ui.components.SecurityStatusDialog
 import com.pulsemusic.player.ui.components.SongOptionsBottomSheet
@@ -71,6 +74,8 @@ import com.pulsemusic.player.ui.theme.PulseBg
 import com.pulsemusic.player.ui.theme.PulseCyan
 import com.pulsemusic.player.ui.theme.PulseMusicTheme
 import com.pulsemusic.player.ui.theme.PulseSurface
+import com.pulsemusic.player.ui.theme.PulseThemeState
+import androidx.compose.material3.NavigationBarItemDefaults
 
 private enum class MusicTab {
     LIBRARY, FOLDERS, SONGS, EQUALIZER
@@ -82,6 +87,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PulseThemeState.init(this)
 
         setContent {
             val state by viewModel.uiState.collectAsState()
@@ -95,6 +101,7 @@ class MainActivity : ComponentActivity() {
             var moveTrack by remember { mutableStateOf<AudioTrack?>(null) }
             var deleteTrack by remember { mutableStateOf<AudioTrack?>(null) }
             var showSecurityDialog by remember { mutableStateOf(false) }
+            var showThemePicker by remember { mutableStateOf(false) }
 
             val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Manifest.permission.READ_MEDIA_AUDIO
@@ -151,8 +158,7 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(hasAudioPerm) {
                 if (hasAudioPerm) {
-                    viewModel.scanLibrary()
-                    viewModel.rescanStorage(onlyRecent = false)
+                    viewModel.onAppResumed()
                 }
             }
 
@@ -163,8 +169,8 @@ class MainActivity : ComponentActivity() {
                         Lifecycle.Event.ON_RESUME -> {
                             viewModel.setUiForeground(true)
                             if (hasAudioPerm) {
-                                viewModel.scanLibrary()
-                                viewModel.rescanStorage(onlyRecent = false)
+                                // Light refresh only (the old full-storage rescan on every resume drained battery)
+                                viewModel.onAppResumed()
                             }
                         }
                         Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
@@ -243,6 +249,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         containerColor = PulseBg,
+                        topBar = { PulseTopBar(onOpenThemes = { showThemePicker = true }) },
                         bottomBar = {
                             Column(modifier = Modifier.background(PulseBg)) {
                                 state.currentTrack?.let { track ->
@@ -254,33 +261,52 @@ class MainActivity : ComponentActivity() {
                                         loadAlbumArt = { viewModel.loadAlbumArt(it) },
                                         onTogglePlayPause = { viewModel.togglePlayPause() },
                                         onSkipNext = { viewModel.skipNext() },
-                                        onOpenFullPlayer = { showFullPlayer = true }
+                                        onOpenFullPlayer = { showFullPlayer = true },
+                                        sourceLabel = state.currentSourceLabel
+                                    )
+                                } ?: state.lastSession?.let { session ->
+                                    ResumeLastPlayedBar(
+                                        session = session,
+                                        track = state.lastSessionTrack,
+                                        loadAlbumArt = { viewModel.loadAlbumArt(it) },
+                                        onResume = { viewModel.resumeLastSession() }
                                     )
                                 }
+                                val navColors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = PulseCyan,
+                                    selectedTextColor = PulseCyan,
+                                    indicatorColor = PulseCyan.copy(alpha = 0.16f),
+                                    unselectedIconColor = Color(0xFF94A3B8),
+                                    unselectedTextColor = Color(0xFF94A3B8)
+                                )
                                 NavigationBar(containerColor = PulseSurface) {
                                     NavigationBarItem(
                                         selected = activeTab == MusicTab.LIBRARY,
                                         onClick = { activeTab = MusicTab.LIBRARY },
                                         icon = { Icon(Icons.Default.QueueMusic, contentDescription = null) },
-                                        label = { Text("Library") }
+                                        label = { Text("Library") },
+                                        colors = navColors
                                     )
                                     NavigationBarItem(
                                         selected = activeTab == MusicTab.FOLDERS,
                                         onClick = { activeTab = MusicTab.FOLDERS },
                                         icon = { Icon(Icons.Default.Folder, contentDescription = null) },
-                                        label = { Text("Folders") }
+                                        label = { Text("Folders") },
+                                        colors = navColors
                                     )
                                     NavigationBarItem(
                                         selected = activeTab == MusicTab.SONGS,
                                         onClick = { activeTab = MusicTab.SONGS },
                                         icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
-                                        label = { Text("Songs") }
+                                        label = { Text("Songs") },
+                                        colors = navColors
                                     )
                                     NavigationBarItem(
                                         selected = activeTab == MusicTab.EQUALIZER,
                                         onClick = { activeTab = MusicTab.EQUALIZER },
                                         icon = { Icon(Icons.Default.Equalizer, contentDescription = null) },
-                                        label = { Text("Equalizer") }
+                                        label = { Text("Equalizer") },
+                                        colors = navColors
                                     )
                                 }
                             }
@@ -401,7 +427,8 @@ class MainActivity : ComponentActivity() {
                                     showFullPlayer = false
                                     activeTab = MusicTab.EQUALIZER
                                 },
-                                onDismiss = { showFullPlayer = false }
+                                onDismiss = { showFullPlayer = false },
+                                sourceLabel = state.currentSourceLabel
                             )
                         }
                     }
@@ -468,6 +495,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onDismiss = { deleteTrack = null }
                         )
+                    }
+
+                    if (showThemePicker) {
+                        ThemePickerDialog(onDismiss = { showThemePicker = false })
                     }
 
                     if (showSecurityDialog) {
