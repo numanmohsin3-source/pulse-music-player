@@ -25,6 +25,8 @@ import com.pulsemusic.player.data.AudioFileManager
 import com.pulsemusic.player.data.AudioFolder
 import com.pulsemusic.player.data.AudioTrack
 import com.pulsemusic.player.data.FileOpResult
+import com.pulsemusic.player.data.LastSession
+import com.pulsemusic.player.data.LastSessionStore
 import com.pulsemusic.player.data.LibraryDataStore
 import com.pulsemusic.player.data.MusicScanner
 import com.pulsemusic.player.data.SmartListType
@@ -85,7 +87,11 @@ data class MusicUiState(
     val playbackSpeed: Float = 1.0f,
     val eqSettings: EqSettings = EqSettings(),
     val systemVolumePercent: Int = 100,
-    val isProDspActive: Boolean = false
+    val isProDspActive: Boolean = false,
+    // Last listening session (song + folder + position), shown on the player and resumable.
+    val lastSession: LastSession? = null,
+    val lastSessionTrack: AudioTrack? = null,
+    val currentSourceLabel: String = ""
 )
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
@@ -94,6 +100,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val fileManager = AudioFileManager(application)
     private val eqPrefs = EqPreferences(application)
     private val libraryStore = LibraryDataStore(application)
+    private val sessionStore = LastSessionStore(application)
+    private val playerPrefs = application.getSharedPreferences("pulse_player_prefs", Context.MODE_PRIVATE)
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private val _uiState = MutableStateFlow(
@@ -104,7 +112,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             playlists = libraryStore.loadPlaylists(),
             securityStatus = SecurityGuard.inspect(application),
             eqSettings = eqPrefs.load(),
-            systemVolumePercent = readSystemVolumePercent()
+            systemVolumePercent = readSystemVolumePercent(),
+            lastSession = LastSessionStore(application).load(),
+            playbackSpeed = application.getSharedPreferences("pulse_player_prefs", Context.MODE_PRIVATE)
+                .getFloat("speed", 1.0f)
         )
     )
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
@@ -118,6 +129,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var lastRecordedPlayId: Long = -1L
     private var pendingRetryAction: (suspend () -> FileOpResult)? = null
     private var isUiInForeground: Boolean = true
+    private var currentQueueIds: List<Long> = emptyList()
+    private var currentSourceLabel: String = ""
+    private var lastFullRescanAtMs: Long = 0L
+    private var lastLibraryScanAtMs: Long = 0L
 
     init {
         connectController()
@@ -133,6 +148,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 val ctrl = future.get()
                 controller = ctrl
                 attachPlayerListeners(ctrl)
+                if (ctrl.currentMediaItem == null) {
+                    ctrl.setPlaybackSpeed(_uiState.value.playbackSpeed)
+                }
                 syncPlayerState(ctrl)
             } catch (_: Exception) {
             }
@@ -149,10 +167,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 if (isPlaying) startProgressPolling() else progressJob?.cancel()
+                if (!isPlaying) saveSession()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 syncPlayerState(ctrl, recordHistory = true)
+                saveSession()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -186,13 +206,87 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 durationMs = dur,
                 shuffleEnabled = ctrl.shuffleModeEnabled,
                 repeatMode = ctrl.repeatMode,
+                playbackSpeed = if (ctrl.currentMediaItem != null) ctrl.playbackParameters.speed else it.playbackSpeed,
                 isProDspActive = AudioDspEngine.isUsingProDynamicsEngine
             )
         }
         if (ctrl.isPlaying) startProgressPolling()
     }
 
+    // ---------------------------------------------------------------- Last session
+
+    private fun saveSession() {
+        val ctrl = controller ?: return
+        val track = _uiState.value.currentTrack ?: return
+        if (ctrl.currentMediaItem == null) return
+        val queue = if (currentQueueIds.isNotEmpty()) currentQueueIds else {
+            (0 until ctrl.mediaItemCount).mapNotNull { ctrl.getMediaItemAt(it).mediaId.toLongOrNull() }
+        }
+        val session = LastSession(
+            trackId = track.id,
+            title = track.title,
+            artist = track.artist,
+            folderName = track.folderName,
+            folderPath = track.folderPath,
+            sourceLabel = currentSourceLabel.ifBlank { "📁 ${track.folderName}" },
+            positionMs = ctrl.currentPosition.coerceAtLeast(0L),
+            durationMs = ctrl.duration.takeIf { it > 0 } ?: track.durationMs,
+            queueIds = queue,
+            savedAtMs = System.currentTimeMillis()
+        )
+        sessionStore.save(session)
+        _uiState.update { it.copy(lastSession = session, lastSessionTrack = track) }
+    }
+
+    /** Continues the last song from the same folder/list and the same position. */
+    fun resumeLastSession() {
+        val ctrl = controller ?: return
+        val session = _uiState.value.lastSession ?: return
+        val lookup = trackLookup
+        var queue = session.queueIds.mapNotNull { lookup[it] }
+        if (queue.none { it.id == session.trackId }) {
+            queue = _uiState.value.folders.firstOrNull { it.folderPath == session.folderPath }?.tracks.orEmpty()
+        }
+        val idx = queue.indexOfFirst { it.id == session.trackId }
+        if (queue.isEmpty() || idx < 0) {
+            setStatusMessage("Last song was moved or deleted")
+            return
+        }
+        currentQueueIds = queue.map { it.id }
+        currentSourceLabel = session.sourceLabel
+        val start = session.positionMs.takeIf { it < (queue[idx].durationMs - 3000L) } ?: 0L
+        lastRecordedPlayId = queue[idx].id
+        ctrl.setMediaItems(toMediaItems(queue), idx, start)
+        ctrl.setPlaybackSpeed(_uiState.value.playbackSpeed)
+        ctrl.prepare()
+        ctrl.play()
+        _uiState.update {
+            it.copy(
+                currentTrack = queue[idx],
+                durationMs = queue[idx].durationMs,
+                positionMs = start,
+                currentSourceLabel = session.sourceLabel
+            )
+        }
+    }
+
+    private fun toMediaItems(tracks: List<AudioTrack>): List<MediaItem> = tracks.map { track ->
+        val extras = Bundle().apply { putLong("track_id", track.id) }
+        val meta = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+            .setExtras(extras)
+            .build()
+        MediaItem.Builder()
+            .setUri(track.contentUri)
+            .setMediaId(track.id.toString())
+            .setMediaMetadata(meta)
+            .build()
+    }
+
     fun setUiForeground(foreground: Boolean) {
+        if (!foreground) saveSession()
         isUiInForeground = foreground
         if (foreground && controller?.isPlaying == true) {
             startProgressPolling()
@@ -206,7 +300,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         progressJob?.cancel()
         if (!isUiInForeground) return
         progressJob = viewModelScope.launch {
+            var ticks = 0
             while (isUiInForeground) {
+                if (++ticks % 10 == 0) saveSession()
                 val ctrl = controller ?: break
                 if (!ctrl.isPlaying) break
                 val dur = ctrl.duration.takeIf { it > 0 } ?: _uiState.value.durationMs
@@ -233,14 +329,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             val currentFolderPath = _uiState.value.selectedFolder?.folderPath
             val refreshedSelected = currentFolderPath?.let { p -> folders.firstOrNull { it.folderPath == p } }
             // Also refresh currentTrack reference so renamed title/artist reflects everywhere
+            // If music kept playing in the background while the screen was closed, find its track again.
+            val playingId = controller?.currentMediaItem?.mediaId?.toLongOrNull()
             val refreshedCurrent = _uiState.value.currentTrack?.let { cur -> trackLookup[cur.id] ?: cur }
+                ?: playingId?.let { trackLookup[it] }
+            val lastTrack = _uiState.value.lastSession?.let { trackLookup[it.trackId] }
+            lastLibraryScanAtMs = System.currentTimeMillis()
             _uiState.update {
                 it.copy(
                     isScanning = false,
                     allTracks = tracks,
                     folders = folders,
                     selectedFolder = refreshedSelected,
-                    currentTrack = refreshedCurrent
+                    currentTrack = refreshedCurrent,
+                    lastSessionTrack = lastTrack
                 )
             }
         }
@@ -270,6 +372,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         debounceSyncJob = viewModelScope.launch {
             delay(1000L)
             scanLibrary()
+        }
+    }
+
+    /**
+     * Called when the app comes to the front. The old code walked the whole storage and
+     * re-scanned every audio file on each resume, which drained battery and slowed the app.
+     * MediaStore changes are already picked up by the ContentObserver.
+     */
+    fun onAppResumed() {
+        val now = System.currentTimeMillis()
+        if (now - lastLibraryScanAtMs > 30_000L) scanLibrary()
+        if (now - lastFullRescanAtMs > 6 * 60 * 60 * 1000L) {
+            lastFullRescanAtMs = now
+            rescanStorage(onlyRecent = true)
         }
     }
 
@@ -460,27 +576,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val ctrl = controller ?: return
         if (tracks.isEmpty()) return
 
-        val mediaItems = tracks.map { track ->
-            val extras = Bundle().apply { putLong("track_id", track.id) }
-            val meta = MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artist)
-                .setAlbumTitle(track.album)
-                .setExtras(extras)
-                .build()
-            MediaItem.Builder()
-                .setUri(track.contentUri)
-                .setMediaId(track.id.toString())
-                .setMediaMetadata(meta)
-                .build()
-        }
+        val mediaItems = toMediaItems(tracks)
 
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val selected = tracks[safeIndex]
+        currentQueueIds = tracks.map { it.id }
+        val folderPaths = tracks.asSequence().map { it.folderPath }.distinct().take(2).toList()
+        currentSourceLabel = if (folderPaths.size == 1) "📁 ${selected.folderName}" else "🎵 Library list"
         lastRecordedPlayId = selected.id
         val (counts, recent) = libraryStore.recordPlay(selected.id)
 
         ctrl.setMediaItems(mediaItems, safeIndex, 0L)
+        ctrl.setPlaybackSpeed(_uiState.value.playbackSpeed)
         ctrl.prepare()
         ctrl.play()
 
@@ -490,9 +597,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 durationMs = selected.durationMs,
                 positionMs = 0L,
                 playCounts = counts,
-                recentPlayedIds = recent
+                recentPlayedIds = recent,
+                currentSourceLabel = currentSourceLabel
             )
         }
+        saveSession()
     }
 
     fun togglePlayPause() {
@@ -534,6 +643,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPlaybackSpeed(speed: Float) {
         controller?.setPlaybackSpeed(speed)
+        playerPrefs.edit().putFloat("speed", speed).apply()
         _uiState.update { it.copy(playbackSpeed = speed) }
     }
 
@@ -629,6 +739,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun loadAlbumArt(track: AudioTrack): Bitmap? = scanner.loadAlbumArt(track)
 
     override fun onCleared() {
+        saveSession()
         progressJob?.cancel()
         debounceSyncJob?.cancel()
         mediaObserver?.let { obs ->

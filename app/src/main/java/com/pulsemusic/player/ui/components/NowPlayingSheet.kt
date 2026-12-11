@@ -71,7 +71,10 @@ import com.pulsemusic.player.data.AudioTrack
 import com.pulsemusic.player.ui.theme.PulseBg
 import com.pulsemusic.player.ui.theme.PulseCyan
 import com.pulsemusic.player.ui.theme.PulsePink
+import com.pulsemusic.player.ui.theme.PulseGlowTop
 import com.pulsemusic.player.ui.theme.PulseSurface
+import com.pulsemusic.player.ui.theme.PulseSurfaceAlt
+import androidx.compose.ui.draw.shadow
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,7 +86,8 @@ fun MiniPlayerBar(
     loadAlbumArt: suspend (AudioTrack) -> Bitmap?,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
-    onOpenFullPlayer: () -> Unit
+    onOpenFullPlayer: () -> Unit,
+    sourceLabel: String = ""
 ) {
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
@@ -91,8 +95,10 @@ fun MiniPlayerBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF162033))
+            .shadow(10.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(PulseSurfaceAlt, PulseSurface)))
+            .border(1.dp, PulseCyan.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
             .clickable(onClick = onOpenFullPlayer)
     ) {
         Row(
@@ -101,7 +107,7 @@ fun MiniPlayerBar(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TrackArtwork(track = track, loadAlbumArt = loadAlbumArt, size = 42.dp, cornerRadius = 8.dp)
+            TrackArtwork(track = track, loadAlbumArt = loadAlbumArt, size = 46.dp, cornerRadius = 12.dp)
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
@@ -114,7 +120,7 @@ fun MiniPlayerBar(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${track.artist} • ${track.folderName}",
+                    text = "${sourceLabel.ifBlank { "📁 " + track.folderName }} • ${track.artist}",
                     color = Color(0xFF94A3B8),
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -149,7 +155,7 @@ fun MiniPlayerBar(
                 .fillMaxWidth()
                 .height(2.5.dp),
             color = PulsePink,
-            trackColor = Color(0xFF25324B)
+            trackColor = Color.White.copy(alpha = 0.08f)
         )
     }
 }
@@ -180,7 +186,8 @@ fun NowPlayingDialog(
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    sourceLabel: String = ""
 ) {
     val rotationAngle: Float
     val glowAlpha: Float
@@ -219,7 +226,7 @@ fun NowPlayingDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF141E30), PulseBg)))
+                .background(Brush.verticalGradient(listOf(PulseGlowTop, PulseBg, PulseBg)))
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
@@ -243,8 +250,17 @@ fun NowPlayingDialog(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("NOW PLAYING", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(track.folderName, color = PulseCyan, fontSize = 12.sp)
+                    Text("PLAYING FROM", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        sourceLabel.ifBlank { "📁 " + track.folderName },
+                        color = PulseCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(0.6f),
+                        textAlign = TextAlign.Center
+                    )
                 }
 
                 IconButton(onClick = onOpenEqualizer) {

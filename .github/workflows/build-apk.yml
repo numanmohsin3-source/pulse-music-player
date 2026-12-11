@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build-apk:
@@ -66,14 +67,25 @@ jobs:
             exit 1
           }
 
-      - name: If failed commit build log
-        if: failure()
+      - name: Report build failure as an issue
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add build.log
-          git commit -m "ci: capture build error log" || true
-          git push || true
+          {
+            echo "Build failed for commit ${GITHUB_SHA}."
+            echo
+            echo '```'
+            if [ -f build.log ]; then
+              grep -E "^e: |error:|FAILURE|What went wrong" -A 3 build.log | head -n 150 || true
+              echo "----- last lines -----"
+              tail -n 60 build.log
+            else
+              echo "No build log."
+            fi
+            echo '```'
+          } > report.md
+          gh issue create --title "APK build failed (${GITHUB_SHA::7})" --body-file report.md
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
@@ -94,16 +106,23 @@ jobs:
           cp app/build/outputs/apk/release/*.apk MN-Music-play.apk
           cp app/build/outputs/apk/debug/*.apk MN-Music-play-debug.apk
 
+      - name: Read app version
+        id: ver
+        run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release with Direct APK Download
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push'
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.ver.outputs.version) }}
+          target_commitish: ${{ github.sha }}
           files: |
             MN-Music-play.apk
             MN-Music-play-debug.apk
-          title: "MN Music play ${{ github.ref_name }} 🔊🎵"
+          name: "MN Music v${{ steps.ver.outputs.version }} 🔊🎵"
           body: |
-            ## 🎵 MN Music play Android APK (${{ github.ref_name }})
-            - 🔋 **0% Idle / Screen-Off Battery Drain:** Halts UI progress polling in background (`ON_STOP`) and pauses GPU spectrum/vinyl animations whenever music is paused!
-            - 🔊 **Zero-Distortion Volume Booster (100%–200%):** Clean calibrated 3-Band MBC + `-1.2 dB` Brickwall Peak Limiter!
-            - ⬇️ **Equalizer & Booster Dropdowns + Auto-Refresh:** External renamed songs sync on open!
+            ## 🎵 MN Music v${{ steps.ver.outputs.version }}
+            - 🎨 **Theme button:** 7 premium themes (Neon Night, AMOLED Black, Ocean Blue, Royal Purple, Sunset Gold, Emerald, Rose Gold); the whole app recolors instantly and remembers your choice.
+            - ⏮️ **Last played on the player:** shows the last song, which folder it played from, where it stopped and when; one tap resumes from the same spot with the same folder queue.
+            - 📁 **Playing from:** mini and full player show the folder/list the song is playing from.
+            - 🛠️ **Fixes:** no more full-storage rescan on every app open (battery/speed), mini player no longer disappears when reopening while music plays, playback speed is kept between songs and launches.
