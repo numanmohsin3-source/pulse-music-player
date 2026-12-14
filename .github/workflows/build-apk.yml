@@ -122,7 +122,7 @@ jobs:
           name: "MN Music v${{ steps.ver.outputs.version }} 🔊🎵"
           body: |
             ## 🎵 MN Music v${{ steps.ver.outputs.version }}
-            - 🎨 **Theme button:** 7 premium themes (Neon Night, AMOLED Black, Ocean Blue, Royal Purple, Sunset Gold, Emerald, Rose Gold); the whole app recolors instantly and remembers your choice.
-            - ⏮️ **Last played on the player:** shows the last song, which folder it played from, where it stopped and when; one tap resumes from the same spot with the same folder queue.
-            - 📁 **Playing from:** mini and full player show the folder/list the song is playing from.
-            - 🛠️ **Fixes:** no more full-storage rescan on every app open (battery/speed), mini player no longer disappears when reopening while music plays, playback speed is kept between songs and launches.
+            - 🎨 **Theme button fixed:** top bar no longer sits under the phone's status bar, and the Theme button no longer shows through on top of the full-screen player.
+            - 🔊 **Volume Booster dropdown:** on the player screen the booster is now a closed dropdown — tap it to open the slider and 100% / 135% / 170% / 200% buttons, so the whole player fits on screen.
+            - 🎚️ **Equalizer dropdowns:** Volume Booster Pro, Studio DSP (sound profiles), 10-Band Equalizer and Mastering & Surround FX all start closed — tap any one to open it.
+            - 🆕 **Recently added:** opens on the last 40 days by default (tap "All" for every song); the Library count shows the 40-day number.

@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     Scaffold(
                         containerColor = PulseBg,
                         topBar = { PulseTopBar(onOpenThemes = { showThemePicker = true }) },
@@ -431,6 +432,7 @@ class MainActivity : ComponentActivity() {
                                 sourceLabel = state.currentSourceLabel
                             )
                         }
+                    }
                     }
 
                     optionsTrack?.let { target ->

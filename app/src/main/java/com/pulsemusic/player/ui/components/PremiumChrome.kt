@@ -1,5 +1,6 @@
 package com.pulsemusic.player.ui.components
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -58,6 +59,7 @@ fun PulseTopBar(onOpenThemes: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(PulseSurface, PulseBg)))
+            .statusBarsPadding()
             .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,5 +1,14 @@
 package com.pulsemusic.player.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.graphics.Bitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -51,8 +60,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,12 +223,15 @@ fun NowPlayingDialog(
         glowAlpha = 0.25f
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    // Full-screen overlay (not a separate dialog window) so it also covers the status-bar
+    // area and the main screen's Theme button never shows through behind the player.
+    BackHandler(onBack = onDismiss)
+    var boosterOpen by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PulseBg)
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
             modifier = Modifier
@@ -518,11 +528,13 @@ fun NowPlayingDialog(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { boosterOpen = !boosterOpen },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
                             imageVector = Icons.Default.VolumeUp,
                             contentDescription = "Volume Boost",
@@ -549,8 +561,16 @@ fun NowPlayingDialog(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
+                    Icon(
+                        imageVector = if (boosterOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Show volume booster",
+                        tint = boostAccent,
+                        modifier = Modifier.padding(start = 4.dp).size(24.dp)
+                    )
                 }
 
+                AnimatedVisibility(visible = boosterOpen) {
+                Column {
                 Slider(
                     value = volumeBoostPercent.toFloat(),
                     onValueChange = { onVolumeBoostChange(it.roundToInt()) },
@@ -589,6 +609,8 @@ fun NowPlayingDialog(
                             }
                         }
                     }
+                }
+                }
                 }
             }
 

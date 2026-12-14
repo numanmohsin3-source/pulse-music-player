@@ -104,7 +104,14 @@ fun EqualizerScreen(
             onVolumeBoostChange = onVolumeBoostChange
         )
 
-        // Header + Master DSP Switch
+        // Header + Master DSP Switch (tap the title to open / close the sound profiles)
+        var dspExpanded by remember { mutableStateOf(false) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(PulseSurface)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -114,13 +121,26 @@ fun EqualizerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { dspExpanded = !dspExpanded }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Studio DSP Equalizer",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (dspExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Toggle Sound Profiles",
+                    tint = PulseCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+                }
                 Text(
                     text = if (isProDspActive) {
                         "10-Band Dynamics + Multi-Band Compressor Active"
@@ -141,6 +161,11 @@ fun EqualizerScreen(
             )
         }
 
+        AnimatedVisibility(visible = dspExpanded) {
+        Column(
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Animated Spectrum Bar Card
         SpectrumVisualizerCard(
             bandsDb = settings.bandsDb,
@@ -184,9 +209,12 @@ fun EqualizerScreen(
                 }
             }
         }
+        }
+        }
+        }
 
         // 10-Band Vertical Graphic Equalizer (Collapsible with Preset Dropdown!)
-        var eqExpanded by remember { mutableStateOf(true) }
+        var eqExpanded by remember { mutableStateOf(false) }
         var showEqPresetDropdown by remember { mutableStateOf(false) }
 
         Column(
@@ -307,7 +335,8 @@ fun EqualizerScreen(
             }
         }
 
-        // TikTok Punch & Mastering FX Card
+        // TikTok Punch & Mastering FX Card (collapsible, closed by default)
+        var fxExpanded by remember { mutableStateOf(false) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -316,12 +345,29 @@ fun EqualizerScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "TikTok Mastering & Surround FX",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { fxExpanded = !fxExpanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TikTok Mastering & Surround FX",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (fxExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Toggle Mastering FX",
+                    tint = PulseCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = fxExpanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
             DspSliderRow(
                 label = "Deep Bass Punch",
@@ -384,6 +430,8 @@ fun EqualizerScreen(
                     onCheckedChange = onLimiterToggle
                 )
             }
+            }
+            }
         }
 
         Spacer(modifier = Modifier.height(68.dp))
@@ -397,7 +445,7 @@ fun VolumeBoosterCard(
     onSystemVolumeChange: (Int) -> Unit,
     onVolumeBoostChange: (Int) -> Unit
 ) {
-    var boosterExpanded by remember { mutableStateOf(true) }
+    var boosterExpanded by remember { mutableStateOf(false) }
     var showBoostDropdown by remember { mutableStateOf(false) }
 
     val totalPercent = 100 + boostPercent.coerceIn(0, 100)

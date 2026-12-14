@@ -143,7 +143,7 @@ fun LibraryHubScreen(
         )
     } else {
         // Main Library Hub matching the user's reference layout
-        val recentAddedCount = allTracks.size
+        val recentAddedCount = allTracks.count { it.daysAgo() <= 40L }
         val favCount = allTracks.count { it.id in favoriteIds }
         val recentPlayedCount = recentPlayedIds.count { id -> allTracks.any { it.id == id } }
         val mostPlayedCount = allTracks.count { (playCounts[it.id] ?: 0) > 0 }
@@ -390,7 +390,8 @@ private fun ListDetailView(
     onOpenSongOptions: (AudioTrack) -> Unit,
     onRemoveFromList: ((Long) -> Unit)?
 ) {
-    var selectedDayFilter by remember { mutableStateOf<Long?>(null) }
+    // Recently Added opens on the last 40 days by default (tap "All" to see everything)
+    var selectedDayFilter by remember { mutableStateOf<Long?>(if (isRecentlyAdded) 40L else null) }
     var currentSortOrder by remember {
         mutableStateOf(if (isRecentlyAdded) TrackSortOrder.DATE_NEWEST else TrackSortOrder.NAME_AZ)
     }
